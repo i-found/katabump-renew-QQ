@@ -41,7 +41,7 @@ SFTP 信息在面板 → 设置(Settings) 页面查看：
 ```bash
 export TUIC_PORT=${TUIC_PORT:-""}        # TUIC 端口（不用可留空）
 export HY2_PORT=${HY2_PORT:-""}          # Hysteria2 端口（OVH 机器建议留空！）
-export REALITY_PORT=${REALITY_PORT:-"20181"}  # ← 改成面板网络页分配给你的端口！
+export REALITY_PORT=${REALITY_PORT:-""}  # ← 必填！改成面板网络页分配给你的端口（默认留空，未填会提示报错）
 ```
 
 > 面板 → 网络(Network) 页面，查看分配的端口号，填入 `REALITY_PORT`
