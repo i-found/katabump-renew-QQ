@@ -3,25 +3,34 @@ name: Katabump Auto Renew
 on:
   schedule:
   - cron: '0 0 * * *'  # 每天 UTC 0点 (北京时间 8点) 运行
-  workflow_dispatch: # 允许手动触发
+  workflow_dispatch:    # 允许手动触发
 
 jobs:
   Renew-Katabump:
     runs-on: ubuntu-latest
     permissions:
-      actions: write  
+      actions: write
       contents: read
-    
+
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v4
+
     - name: ⚙ 设置 Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v5
       with:
         python-version: '3.12'
 
-    - name: 🛠️ 安装系统依赖和python依赖
+    - name: 🗂️ 缓存 pip 依赖
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: ${{ runner.os }}-pip-seleniumbase-${{ hashFiles('requirements.txt') }}
+        restore-keys: |
+          ${{ runner.os }}-pip-seleniumbase-
+
+    - name: 🛠️ 安装系统依赖和 Python 依赖
       run: |
-        sudo apt-get update
+        sudo apt-get update -qq
         sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk
         pip install seleniumbase requests
         seleniumbase install chromedriver
@@ -35,15 +44,34 @@ jobs:
 
     - name: 🚀 运行续期脚本
       env:
-        KATABUMP_EMAIL: ${{ secrets.KATABUMP_EMAIL }}
+        # ── 单账号模式（兼容旧配置） ──
+        KATABUMP_EMAIL:    ${{ secrets.KATABUMP_EMAIL }}
         KATABUMP_PASSWORD: ${{ secrets.KATABUMP_PASSWORD }}
-        TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-        TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        # ── 多账号模式（JSON 数组，优先级高于单账号） ──
+        # ACCOUNTS: ${{ secrets.ACCOUNTS }}
+        ACCOUNTS: ${{ secrets.ACCOUNTS }}
+        # ── 失败重试次数（默认 2） ──
+        MAX_RETRY: ${{ vars.MAX_RETRY || '2' }}
+        # ── 通知渠道（按需配置） ──
+        TG_BOT_TOKEN:   ${{ secrets.TG_BOT_TOKEN }}
+        TG_CHAT_ID:     ${{ secrets.TG_CHAT_ID }}
+        WXPUSH_SPT:     ${{ secrets.WXPUSH_SPT }}
+        BARK_URL:       ${{ secrets.BARK_URL }}
+        DINGTALK_TOKEN: ${{ secrets.DINGTALK_TOKEN }}
       run: |
         xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" \
           python3 app.py
-        
-    - name: 🧹 清理旧的工作流运行记录
+
+    - name: 📤 上传失败截图（如有）
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: failure-screenshots-${{ github.run_id }}
+        path: "*.png"
+        retention-days: 7
+        if-no-files-found: ignore
+
+    - name: 🧹 清理旧的工作流运行记录（只保留最新 1 条）
       if: always()
       env:
         GH_TOKEN: ${{ github.token }}
