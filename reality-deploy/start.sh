@@ -4,7 +4,16 @@ set -e
 # ================== 端口设置 ==================
 export TUIC_PORT=${TUIC_PORT:-""}
 export HY2_PORT=${HY2_PORT:-""}
-export REALITY_PORT=${REALITY_PORT:-"20181"}
+export REALITY_PORT=${REALITY_PORT:-""}  # 必填：请填入面板 Network 页面分配的端口
+
+# ================== 端口校验（模板默认留空，未配置时提示退出） ==================
+if { [ -z "$TUIC_PORT" ] || [ "$TUIC_PORT" = "0" ]; } && \
+   { [ -z "$HY2_PORT" ] || [ "$HY2_PORT" = "0" ]; } && \
+   { [ -z "$REALITY_PORT" ] || [ "$REALITY_PORT" = "0" ]; }; then
+  echo -e "\e[1;31m[错误] 未设置任何监听端口！\e[0m"
+  echo -e "\e[1;33m[提示] 请编辑 start.sh，将 REALITY_PORT（或 TUIC_PORT / HY2_PORT）设置为面板 Network 页面分配的端口号后再启动。\e[0m"
+  exit 1
+fi
 
 # ================== 强制切换到脚本所在目录 ==================
 cd "$(dirname "$0")"
@@ -115,27 +124,38 @@ fi
 chmod 600 "${FILE_PATH}/private.key"
 
 # ================== 生成 config.json ==================
-cat > "${FILE_PATH}/config.json" <<EOF
-{
-  "log": { "disabled": true },
-  "inbounds": [$( \
-    [ "$TUIC_PORT" != "" ] && [ "$TUIC_PORT" != "0" ] && echo "{
+INBOUNDS=""
+append_inbound() {
+  if [ -n "$INBOUNDS" ]; then
+    INBOUNDS="${INBOUNDS},"
+  fi
+  INBOUNDS="${INBOUNDS}$1"
+}
+
+if [ "$TUIC_PORT" != "" ] && [ "$TUIC_PORT" != "0" ]; then
+  append_inbound "{
       \"type\": \"tuic\",
       \"listen\": \"::\",
       \"listen_port\": $TUIC_PORT,
       \"users\": [{\"uuid\": \"$UUID\", \"password\": \"admin\"}],
       \"congestion_control\": \"bbr\",
       \"tls\": {\"enabled\": true, \"alpn\": [\"h3\"], \"certificate_path\": \"${FILE_PATH}/cert.pem\", \"key_path\": \"${FILE_PATH}/private.key\"}
-    },"; \
-    [ "$HY2_PORT" != "" ] && [ "$HY2_PORT" != "0" ] && echo "{
+    }"
+fi
+
+if [ "$HY2_PORT" != "" ] && [ "$HY2_PORT" != "0" ]; then
+  append_inbound "{
       \"type\": \"hysteria2\",
       \"listen\": \"::\",
       \"listen_port\": $HY2_PORT,
       \"users\": [{\"password\": \"$UUID\"}],
       \"masquerade\": \"https://bing.com\",
       \"tls\": {\"enabled\": true, \"alpn\": [\"h3\"], \"certificate_path\": \"${FILE_PATH}/cert.pem\", \"key_path\": \"${FILE_PATH}/private.key\"}
-    },"; \
-    [ "$REALITY_PORT" != "" ] && [ "$REALITY_PORT" != "0" ] && echo "{
+    }"
+fi
+
+if [ "$REALITY_PORT" != "" ] && [ "$REALITY_PORT" != "0" ]; then
+  append_inbound "{
       \"type\": \"vless\",
       \"listen\": \"::\",
       \"listen_port\": $REALITY_PORT,
@@ -150,8 +170,13 @@ cat > "${FILE_PATH}/config.json" <<EOF
           \"short_id\": [\"\"]
         }
       }
-    }"; \
-  )],
+    }"
+fi
+
+cat > "${FILE_PATH}/config.json" <<EOF
+{
+  "log": { "disabled": true },
+  "inbounds": [${INBOUNDS}],
   "outbounds": [{"type": "direct"}]
 }
 EOF
